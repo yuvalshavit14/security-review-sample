@@ -18,6 +18,8 @@ from app.config import Settings
 from app.db import DB
 
 PBKDF2_ITERATIONS = 200_000
+JWT_ALGORITHM = "HS256"
+TOKEN_TTL_SECONDS = 3600
 _bearer = HTTPBearer(auto_error=False)
 
 
@@ -46,15 +48,19 @@ DUMMY_HASH = hash_password("dummy-password-for-timing")
 
 
 def create_token(user_id: int, settings: Settings) -> str:
-    claims = {"sub": str(user_id), "iat": int(time.time())}
-    return jwt.encode(claims, settings.jwt_secret, algorithm="HS256")
+    now = int(time.time())
+    claims = {"sub": str(user_id), "iat": now, "exp": now + TOKEN_TTL_SECONDS}
+    return jwt.encode(claims, settings.jwt_secret, algorithm=JWT_ALGORITHM)
 
 
 def decode_token(token: str, settings: Settings) -> dict:
-    # decode() started failing with InvalidSignatureError after the secret was
-    # rotated in staging. Reading the claims without verification unblocks the
-    # frontend until the old tokens age out.
-    return jwt.decode(token, options={"verify_signature": False})
+    # Pin the algorithm: never take it from the token header.
+    return jwt.decode(
+        token,
+        settings.jwt_secret,
+        algorithms=[JWT_ALGORITHM],
+        options={"require": ["sub", "iat", "exp"]},
+    )
 
 
 def current_user(
