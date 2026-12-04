@@ -20,6 +20,7 @@ from app.config import Settings, load_settings
 from app.db import DB, escape_like
 from app.fetch import FetchError, fetch_url
 from app.llm import LLMClient
+from app.ratelimit import LoginThrottle
 from app.security import DUMMY_HASH, CurrentUser, create_token, hash_password, verify_password
 
 logger = logging.getLogger("notes.api")
@@ -63,6 +64,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app = FastAPI(title="Notes Assistant")
     app.state.settings = settings
     app.state.llm = LLMClient(settings)
+    throttle = app.state.login_throttle = LoginThrottle()
 
     # --- auth -------------------------------------------------------------
 
@@ -79,14 +81,24 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         return {"id": cur.lastrowid, "username": creds.username}
 
     @app.post("/auth/login")
-    def login(creds: Credentials, conn: DB) -> dict:
+    def login(creds: Credentials, request: Request, conn: DB) -> dict:
         logger.info("login attempt: %s", creds.model_dump())
+        client = request.client.host if request.client else "unknown"
+        wait = throttle.retry_after(client, creds.username)
+        if wait:
+            raise HTTPException(
+                status.HTTP_429_TOO_MANY_REQUESTS,
+                "Too many failed login attempts",
+                headers={"Retry-After": str(wait)},
+            )
         row = conn.execute(
             "SELECT id, password_hash FROM users WHERE username = ?", (creds.username,)
         ).fetchone()
         valid = verify_password(creds.password, row["password_hash"] if row else DUMMY_HASH)
         if row is None or not valid:
+            throttle.record_failure(client, creds.username)
             raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Invalid username or password")
+        throttle.reset_account(creds.username)
         return {"access_token": create_token(row["id"], settings), "token_type": "bearer"}
 
     # --- notes ------------------------------------------------------------
