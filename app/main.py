@@ -8,7 +8,9 @@ security review (see README.md). Do not deploy it and do not copy code from it.
 """
 
 import logging
+import re
 import sqlite3
+from pathlib import Path
 
 from fastapi import FastAPI, HTTPException, Request, UploadFile, status
 from fastapi.responses import FileResponse
@@ -21,9 +23,19 @@ from app.db import DB, escape_like
 from app.fetch import FetchError, fetch_url
 from app.llm import LLMClient
 from app.ratelimit import LoginThrottle
-from app.security import DUMMY_HASH, CurrentUser, create_token, hash_password, verify_password
+from app.security import (
+    DUMMY_HASH,
+    CurrentUser,
+    User,
+    create_token,
+    hash_password,
+    verify_password,
+)
 
 logger = logging.getLogger("notes.api")
+
+# Plain names only: no path separators, no leading dot, bounded length.
+SAFE_FILENAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,127}")
 
 
 class Credentials(BaseModel):
@@ -177,18 +189,35 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     # --- attachments ------------------------------------------------------
 
+    def attachment_path(user: User, filename: str | None) -> Path:
+        """Map a client-supplied name to a file inside the user's own upload directory."""
+        if not filename or not SAFE_FILENAME.fullmatch(filename):
+            raise HTTPException(status.HTTP_400_BAD_REQUEST, "Invalid file name")
+        base = (settings.upload_dir / str(user.id)).resolve()
+        path = (base / filename).resolve()
+        if not path.is_relative_to(base):
+            raise HTTPException(status.HTTP_400_BAD_REQUEST, "Invalid file name")
+        return path
+
     @app.post("/attachments", status_code=status.HTTP_201_CREATED)
     def upload_attachment(file: UploadFile, user: CurrentUser) -> dict:
-        dest = settings.upload_dir / file.filename
+        dest = attachment_path(user, file.filename)
+        dest.parent.mkdir(parents=True, exist_ok=True)
         dest.write_bytes(file.file.read())
-        return {"filename": file.filename}
+        return {"filename": dest.name}
 
     @app.get("/attachments/{filename:path}")
     def download_attachment(filename: str, user: CurrentUser) -> FileResponse:
-        path = settings.upload_dir / filename
+        path = attachment_path(user, filename)
         if not path.is_file():
             raise HTTPException(status.HTTP_404_NOT_FOUND, "Attachment not found")
-        return FileResponse(path)
+        # Always a download: never let the browser render user content on this origin.
+        return FileResponse(
+            path,
+            media_type="application/octet-stream",
+            filename=path.name,
+            headers={"X-Content-Type-Options": "nosniff"},
+        )
 
     # --- assistant --------------------------------------------------------
 
