@@ -94,7 +94,6 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     @app.post("/auth/login")
     def login(creds: Credentials, request: Request, conn: DB) -> dict:
-        logger.info("login attempt: %s", creds.model_dump())
         client = request.client.host if request.client else "unknown"
         wait = throttle.retry_after(client, creds.username)
         if wait:
@@ -109,6 +108,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         valid = verify_password(creds.password, row["password_hash"] if row else DUMMY_HASH)
         if row is None or not valid:
             throttle.record_failure(client, creds.username)
+            logger.warning("failed login user=%s client=%s", creds.username, client)
             raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Invalid username or password")
         throttle.reset_account(creds.username)
         return {"access_token": create_token(row["id"], settings), "token_type": "bearer"}
@@ -229,20 +229,5 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         conn: DB,
     ) -> dict:
         return Assistant(conn, user, request.app.state.llm).run(req.message)
-
-    # --- internal ---------------------------------------------------------
-
-    @app.get("/internal/debug")
-    def debug(request: Request) -> dict:
-        # Only reachable from the host itself.
-        if request.client is None or request.client.host not in ("127.0.0.1", "::1"):
-            raise HTTPException(status.HTTP_404_NOT_FOUND)
-        return {
-            "db_path": str(settings.db_path),
-            "upload_dir": str(settings.upload_dir),
-            "llm_model": settings.llm_model,
-            "llm_api_key": settings.llm_api_key,
-            "jwt_secret": settings.jwt_secret,
-        }
 
     return app

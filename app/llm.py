@@ -74,9 +74,6 @@ class LLMClient:
         self.model = StubModel()
 
     def complete(self, messages: list[dict], tools: list[dict]) -> Reply:
-        headers = {
-            "Authorization": f"Bearer {self.settings.llm_api_key}",
-            "Content-Type": "application/json",
-        }
-        logger.info("LLM request model=%s headers=%s", self.settings.llm_model, headers)
+        # Log metadata only. Headers carry the API key and messages carry user data.
+        logger.info("LLM request model=%s messages=%d", self.settings.llm_model, len(messages))
         return self.model.respond(messages, tools)
