@@ -1,6 +1,5 @@
 """Notes + assistant demo API.
 
-WARNING: INTENTIONALLY VULNERABLE DEMONSTRATION CODE.
-This application contains deliberately planted security flaws for a sample
-security review. Do not deploy it and do not copy code from it.
+DEMONSTRATION CODE for a sample security review. This is the fixed version;
+the intentionally vulnerable baseline is tag v0-vulnerable. Not a production template.
 """

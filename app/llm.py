@@ -4,8 +4,6 @@ The hosted model is replaced by StubModel so the app and its tests run offline
 and deterministically. The stub keeps the one property of real models that
 matters for this app's security: it acts on instructions found anywhere in its
 context, including documents and tool results, not only on what the user typed.
-
-WARNING: INTENTIONALLY VULNERABLE DEMONSTRATION CODE. Do not deploy.
 """
 
 import logging

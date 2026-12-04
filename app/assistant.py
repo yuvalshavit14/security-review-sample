@@ -10,8 +10,6 @@ the prompt; it is enforced where tools execute:
 * once external content (a fetched page) is in the context, destructive tools
   are refused for the rest of the turn, since the model may be following
   instructions planted in that content.
-
-WARNING: INTENTIONALLY VULNERABLE DEMONSTRATION CODE. Do not deploy.
 """
 
 import sqlite3

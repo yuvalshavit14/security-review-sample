@@ -1,7 +1,4 @@
-"""Password hashing, tokens and the current-user dependency.
-
-WARNING: INTENTIONALLY VULNERABLE DEMONSTRATION CODE. Do not deploy.
-"""
+"""Password hashing, tokens and the current-user dependency."""
 
 import hashlib
 import hmac
