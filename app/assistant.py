@@ -5,6 +5,7 @@ WARNING: INTENTIONALLY VULNERABLE DEMONSTRATION CODE. Do not deploy.
 
 import sqlite3
 
+from app.db import escape_like
 from app.fetch import FetchError, fetch_url
 from app.llm import LLMClient, ToolCall
 from app.security import User
@@ -60,9 +61,10 @@ class Assistant:
 
     def _execute(self, call: ToolCall) -> str:
         if call.name == "search_notes":
-            pattern = f"%{call.arguments['query']}%"
+            pattern = f"%{escape_like(call.arguments['query'])}%"
             rows = self.conn.execute(
-                "SELECT id, title FROM notes WHERE owner_id = ? AND (title LIKE ? OR body LIKE ?)",
+                "SELECT id, title FROM notes WHERE owner_id = ? "
+                "AND (title LIKE ? ESCAPE '\\' OR body LIKE ? ESCAPE '\\')",
                 (self.user.id, pattern, pattern),
             ).fetchall()
             return "\n".join(f"#{row['id']}: {row['title']}" for row in rows) or "No notes found."

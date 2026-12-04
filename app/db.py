@@ -34,6 +34,11 @@ def init_db(path: Path) -> None:
         conn.executescript(SCHEMA)
 
 
+def escape_like(value: str) -> str:
+    """Escape LIKE wildcards so user input matches literally (use with ESCAPE '\\')."""
+    return value.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+
+
 def get_db(request: Request) -> Iterator[sqlite3.Connection]:
     conn = connect(request.app.state.settings.db_path)
     try:

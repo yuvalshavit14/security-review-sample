@@ -17,7 +17,7 @@ from pydantic import BaseModel, Field
 from app import db
 from app.assistant import Assistant
 from app.config import Settings, load_settings
-from app.db import DB
+from app.db import DB, escape_like
 from app.fetch import FetchError, fetch_url
 from app.llm import LLMClient
 from app.security import DUMMY_HASH, CurrentUser, create_token, hash_password, verify_password
@@ -113,12 +113,14 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     @app.get("/notes/search")
     def search_notes(q: str, user: CurrentUser, conn: DB) -> list[Note]:
-        sql = (
+        pattern = f"%{escape_like(q)}%"
+        rows = conn.execute(
             "SELECT id, owner_id, title, body FROM notes "
-            f"WHERE owner_id = {user.id} AND (title LIKE '%{q}%' OR body LIKE '%{q}%') "
-            "ORDER BY id"
-        )
-        return [_note(row) for row in conn.execute(sql).fetchall()]
+            "WHERE owner_id = ? AND (title LIKE ? ESCAPE '\\' OR body LIKE ? ESCAPE '\\') "
+            "ORDER BY id",
+            (user.id, pattern, pattern),
+        ).fetchall()
+        return [_note(row) for row in rows]
 
     @app.post("/notes/import", status_code=status.HTTP_201_CREATED)
     def import_note(
