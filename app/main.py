@@ -143,7 +143,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         user: CurrentUser,
         conn: DB,
     ) -> Note:
-        row = conn.execute("SELECT * FROM notes WHERE id = ?", (note_id,)).fetchone()
+        row = conn.execute(
+            "SELECT * FROM notes WHERE id = ? AND owner_id = ?", (note_id, user.id)
+        ).fetchone()
         if row is None:
             raise HTTPException(status.HTTP_404_NOT_FOUND, "Note not found")
         return _note(row)
@@ -154,7 +156,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         user: CurrentUser,
         conn: DB,
     ) -> None:
-        cur = conn.execute("DELETE FROM notes WHERE id = ?", (note_id,))
+        cur = conn.execute("DELETE FROM notes WHERE id = ? AND owner_id = ?", (note_id, user.id))
         conn.commit()
         if cur.rowcount == 0:
             raise HTTPException(status.HTTP_404_NOT_FOUND, "Note not found")
